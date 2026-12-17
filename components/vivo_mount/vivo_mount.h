@@ -27,9 +27,14 @@ class Mount : public Component {
       uint32_t stored;
       if (pref_.load(&stored) && (stored >> 24) == 1) remote_id_ = stored & 0xffffff;
     }
-    if (!io_.setup() || xTaskCreate(worker, "vivo", 4096, this, 4, &task_) != pdPASS) {
+    if (!io_.setup()) {
       mark_failed();
-      report("Setup failed");
+      report("GPIO error");
+      return;
+    }
+    if (xTaskCreate(worker, "vivo", 4096, this, 4, &task_) != pdPASS) {
+      mark_failed();
+      report("Task failed");
       return;
     }
     report(remote_id_ == UINT32_MAX ? "No remote" : "Ready");
@@ -59,24 +64,20 @@ class Mount : public Component {
   }
   void on_shutdown() override { stopping_ = true; }
   void loop() override {
-    const Result result = result_.exchange(Result::PENDING);
-    if (result == Result::PENDING) return;
-    // Preferences and entity updates run exclusively on the ESPHome thread.
-    if (result == Result::LEARNED) {
+    const auto error = result_.exchange(Error::Pending);
+    if (error == Error::Pending) return;
+    if (error != Error::None) {
+      report(error_message(error));
+    } else if (active_ == Key::LEARN_REMOTE) {
       store_remote(candidate_);
-    } else if (result == Result::TIMEOUT) {
-      report("Learning timed out");
-    } else if (result == Result::SENT) {
+    } else {
       if (last_) last_->publish_state(command_name(active_));
       report("Sent");
-    } else {
-      report("Radio error");
     }
     busy_ = false;
   }
 
  private:
-  enum class Result { PENDING, LEARNED, TIMEOUT, SENT, ERROR };
   Board io_;
   ESPPreferenceObject pref_;
   text_sensor::TextSensor *status_ = nullptr, *last_ = nullptr;
@@ -85,7 +86,7 @@ class Mount : public Component {
   TaskHandle_t task_ = nullptr;
   bool busy_ = false;
   std::atomic<bool> stopping_{false}, released_{false};
-  std::atomic<Result> result_{Result::PENDING};
+  std::atomic<Error> result_{Error::Pending};
 
   void store_remote(uint32_t id) {
     // Zero has no format marker and cannot load as a valid learned ID.
@@ -134,17 +135,15 @@ class Mount : public Component {
       uint32_t request = 0;
       xTaskNotifyWait(0, UINT32_MAX, &request, portMAX_DELAY);
       const auto key = static_cast<Key>(request & 255);
-      Result result;
-      if (key == Key::LEARN_REMOTE)
-        result = self.learn(radio);
-      else
-        result = self.send_key(radio, key, request >> 8) ? Result::SENT : Result::ERROR;
+      const bool rx = key == Key::LEARN_REMOTE;
+      auto error = radio.begin(rx);
+      if (error == Error::None)
+        error = rx ? self.learn(radio) : self.send_key(radio, key, request >> 8);
       radio.stop();
-      self.result_ = result;
+      self.result_ = error;
     }
   }
-  Result learn(Radio& radio) {
-    if (radio.begin(true) != Error::None) return Result::ERROR;
+  Error learn(Radio& radio) {
     Learner learner;
     const uint32_t start = io_.now();
     while (!stopping_ && io_.now() - start < 20000000u) {
@@ -153,13 +152,13 @@ class Mount : public Component {
         auto error = radio.receive(p);
         if (error == Error::None && learner.observe(p, io_.now())) {
           candidate_ = learner.id();
-          return Result::LEARNED;
+          return Error::None;
         }
-        if (error != Error::None && error != Error::Invalid) return Result::ERROR;
+        if (error != Error::None && error != Error::Invalid) return error;
       }
       vTaskDelay(1);
     }
-    return Result::TIMEOUT;
+    return Error::NoRemote;
   }
 
   void wait_until(uint32_t deadline, bool interruptible) {
@@ -172,8 +171,7 @@ class Mount : public Component {
         io_.wait(15);
     }
   }
-  bool send_key(Radio& radio, Key key, uint32_t ms) {
-    if (radio.begin() != Error::None) return false;
+  Error send_key(Radio& radio, Key key, uint32_t ms) {
     const Gesture g = gesture(key, ms);
     const auto start = io_.now();
     uint32_t elapsed = 0;
@@ -186,19 +184,26 @@ class Mount : public Component {
         late = true;
         break;
       }
-      if (radio.transmit(encode(remote_id_, g.command)) != Error::None) return false;
+      auto error = radio.transmit(encode(remote_id_, g.command));
+      if (error != Error::None) return error;
       elapsed = g.next(count++, elapsed);
       wait_until(start + elapsed, direction(key));
     }
-    if (!count || stopping_) return false;
+    if (!count || stopping_) return late ? Error::Late : Error::Cancelled;
     // End even an interrupted gesture with the handheld release sequence.
     auto deadline = io_.now();
     for (unsigned i = 0; i < RELEASE_FRAMES; ++i) {
       wait_until(deadline, false);
-      if (stopping_ || radio.transmit(encode(remote_id_, 0xff)) != Error::None) return false;
+      if (stopping_) return Error::Cancelled;
+      if (int32_t(io_.now() - deadline) > 1500) {
+        deadline = io_.now();
+        late = true;
+      }
+      auto error = radio.transmit(encode(remote_id_, 0xff));
+      if (error != Error::None) return error;
       deadline += RELEASE_US;
     }
-    return !late;
+    return late ? Error::Late : Error::None;
   }
 };
 

@@ -150,4 +150,11 @@ binary_sensor:
 
 Holds accept `up`, `down`, `left` and `right`. Durations range from 100 ms to 30 s. Omitting the action duration selects the 30 s cutoff. Release ends an active directional press and sends the remote’s release sequence. It cannot cancel automatic preset travel. See [the complete test configuration](tests/hold.yaml).
 
+## Troubleshooting
+
+- **BUSY timeout** or **SPI mismatch** — check radio power, RESET and SPI wiring.
+- **Stale IRQ** or **TX timeout** — check the DIO1 connection.
+- **Timing error** — the board missed a frame deadline. Check other workloads before trying again.
+- **Learning timed out** — no matching SET pair arrived within 20 seconds. The previous ID is unchanged.
+
 [MIT license](LICENSE)

@@ -42,7 +42,40 @@ struct Board {
   }
 };
 
-enum class Error { None, Invalid, Busy, StaleIRQ, Timeout, Readback };
+enum class Error {
+  None,
+  Invalid,
+  Busy,
+  StaleIRQ,
+  Timeout,
+  Readback,
+  Late,
+  Cancelled,
+  NoRemote,
+  Pending
+};
+constexpr const char* error_message(Error e) {
+  switch (e) {
+    case Error::Invalid:
+      return "Bad packet";
+    case Error::Busy:
+      return "BUSY timeout";
+    case Error::StaleIRQ:
+      return "Stale IRQ";
+    case Error::Timeout:
+      return "TX timeout";
+    case Error::Readback:
+      return "SPI mismatch";
+    case Error::Late:
+      return "Timing error";
+    case Error::Cancelled:
+      return "Cancelled";
+    case Error::NoRemote:
+      return "Learning timed out";
+    default:
+      return "Radio error";
+  }
+}
 // One SPI owner. IO supplies bounded GPIO operations, microsecond delay and
 // clock.
 class Radio {
@@ -73,8 +106,7 @@ class Radio {
  public:
   explicit Radio(Board& backend) : io(backend) {}
   Error begin(bool receiving = false) {
-    constexpr uint8_t sync[] = {0xaa, 0x46, 0xb2, 0x2a, 0x31};
-    const auto* b = sync;
+    constexpr uint8_t b[] = {0xaa, 0x46, 0xb2, 0x2a, 0x31};
     constexpr uint8_t index = 2, shaping = 0x10, ramp = 0;
     armed = false;
     io.reset(true);
@@ -83,13 +115,14 @@ class Radio {
     io.wait(30000);
     constexpr uint32_t f = (uint64_t(2499936) << 18) / 52000;
     // GFSK 1 Mbps, h=0.75, BT=1, six payload bytes, no CRC or whitening.
+    const uint8_t irq = receiving ? 2 : 1;
     if (!send(0x80, 0) || !send(0x8a, 0) || !send(0x86, f >> 16, f >> 8, f) || !send(0x8f, 0, 0) ||
         !send(0x8b, 0x4c, index, shaping) ||
         // On receive, AA is the preamble and the remaining four bytes are sync.
         !send(0x8c, receiving ? 0x10 : 0, receiving ? 6 : 8, 16, 0, 6, 0, 8) ||
         !send(0x18, 9, 0xce, b[0], b[1], b[2], b[3], b[4]) ||
         !send(0x8e, 0, ramp) ||  // -18 dBm, never use PA board
-        !send(0x8d, 0, receiving ? 2 : 1, 0, receiving ? 2 : 1, 0, 0, 0, 0))
+        !send(0x8d, 0, irq, 0, irq, 0, 0, 0, 0))
       return fault(Error::Busy);
     io.select(true);
     io.transfer(0x19);
