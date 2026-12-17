@@ -40,9 +40,10 @@ Choose exactly one of `learn_remote` and `remote_id`.
 
 ### Learn from a handheld
 
-1. Press **Learn remote** in Home Assistant. Wait for **Listening**.
+1. Press **Learn remote** in Home Assistant.
 2. Within 20 seconds, tap **SET** on the handheld that already operates your mount. Leave the mount’s pairing button alone.
-3. Look for **Remote learned**. After a reboot, **Ready** means the saved ID loaded successfully.
+
+The optional **Mount status** sensor reports **Remote learned** on success. After a reboot, **Ready** means the board loaded the saved ID.
 
 Repeat to replace the saved remote. A timeout keeps the previous ID. Learning changes only the ESP32’s local settings.
 
