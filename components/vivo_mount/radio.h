@@ -1,0 +1,125 @@
+#pragma once
+#include "driver/gpio.h"
+#include "esp_rom_sys.h"
+#include "esp_timer.h"
+#include "protocol.h"
+
+namespace esphome::vivo_mount {
+struct Board {
+  bool setup() {
+    gpio_config_t cfg{};
+    cfg.mode = GPIO_MODE_OUTPUT;
+    cfg.pin_bit_mask = (1ULL << 5) | (1ULL << 6) | (1ULL << 7) | (1ULL << 8);
+    if (gpio_config(&cfg) != ESP_OK) return false;
+    reset(true);
+    select(false);
+    gpio_set_level(GPIO_NUM_5, 0);
+    cfg.mode = GPIO_MODE_INPUT;
+    cfg.pin_bit_mask = (1ULL << 3) | (1ULL << 9) | (1ULL << 36);
+    return gpio_config(&cfg) == ESP_OK;
+  }
+  uint32_t now() { return uint32_t(esp_timer_get_time()); }
+  void wait(unsigned us) { esp_rom_delay_us(us); }
+  bool busy() { return gpio_get_level(GPIO_NUM_36); }
+  bool done() { return gpio_get_level(GPIO_NUM_9); }
+  void reset(bool active) { gpio_set_level(GPIO_NUM_8, !active); }
+  void select(bool active) {
+    gpio_set_level(GPIO_NUM_7, !active);
+    wait(1);
+  }
+  uint8_t transfer(uint8_t b) {
+    uint8_t in = 0;
+    for (int i = 7; i >= 0; i--) {
+      gpio_set_level(GPIO_NUM_6, (b >> i) & 1);
+      wait(1);
+      gpio_set_level(GPIO_NUM_5, 1);
+      wait(1);
+      in = (in << 1) | gpio_get_level(GPIO_NUM_3);
+      gpio_set_level(GPIO_NUM_5, 0);
+    }
+    return in;
+  }
+};
+
+enum class Error { None, Invalid, Busy, StaleIRQ, Timeout, Readback };
+// One SPI owner. IO supplies bounded GPIO operations, microsecond delay and
+// clock.
+class Radio {
+  Board& io;
+  bool armed = false;
+  bool ready() {
+    const uint32_t start = io.now();
+    while (io.busy())
+      if (uint32_t(io.now() - start) >= 5000) return false;
+    return true;
+  }
+  template <typename... Args>
+  bool send(Args... args) {
+    const uint8_t bytes[] = {uint8_t(args)...};
+    if (!ready()) return false;
+    io.select(true);
+    for (auto b : bytes) io.transfer(b);
+    io.select(false);
+    io.wait(10);
+    return ready();
+  }
+  Error fault(Error e) {
+    armed = false;
+    io.reset(true);
+    return e;
+  }
+
+ public:
+  explicit Radio(Board& backend) : io(backend) {}
+  Error begin() {
+    constexpr uint8_t sync[] = {0xaa, 0x46, 0xb2, 0x2a, 0x31};
+    const auto* b = sync;
+    constexpr uint8_t index = 2, shaping = 0x10, ramp = 0;
+    armed = false;
+    io.reset(true);
+    io.wait(10000);
+    io.reset(false);
+    io.wait(30000);
+    constexpr uint32_t f = (uint64_t(2499936) << 18) / 52000;
+    // GFSK 1 Mbps, h=0.75, BT=1, six payload bytes, no CRC or whitening.
+    if (!send(0x80, 0) || !send(0x8a, 0) || !send(0x86, f >> 16, f >> 8, f) ||
+        !send(0x8f, 0, 0) || !send(0x8b, 0x4c, index, shaping) ||
+        !send(0x8c, 0, 8, 16, 0, 6, 0, 8) ||
+        !send(0x18, 9, 0xce, b[0], b[1], b[2], b[3], b[4]) ||
+        !send(0x8e, 0, ramp) ||  // -18 dBm, never use PA board
+        !send(0x8d, 0, 1, 0, 1, 0, 0, 0, 0))
+      return fault(Error::Busy);
+    io.select(true);
+    io.transfer(0x19);
+    io.transfer(9);
+    io.transfer(0xce);
+    io.transfer(0);
+    bool match = true;
+    for (int i = 0; i < 5; i++)
+      if (io.transfer(0) != b[i]) match = false;
+    io.select(false);
+    io.wait(10);
+    if (!match) return fault(Error::Readback);
+    armed = true;
+    return Error::None;
+  }
+
+  Error transmit(Payload p) {
+    if (!armed) return fault(Error::Invalid);
+    if (!send(0x1a, 0, p.header, p.high, p.middle, p.low, p.command, p.checksum) ||
+        !send(0x97, 255, 255))
+      return fault(Error::Busy);
+    if (io.done()) return fault(Error::StaleIRQ);
+    if (!send(0x83, 0, 0, 0)) return fault(Error::Busy);
+    const uint32_t start = io.now();
+    while (!io.done())
+      if (uint32_t(io.now() - start) >= 3000) return fault(Error::Timeout);
+    return Error::None;
+  }
+
+  void stop() {
+    armed = false;
+    io.reset(true);
+  }
+};
+}  // namespace esphome::vivo_mount

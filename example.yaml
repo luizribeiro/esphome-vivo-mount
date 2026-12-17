@@ -1,0 +1,19 @@
+esphome:
+  name: vivo-mount
+esp32:
+  board: lilygo-t3-s3
+  framework:
+    type: esp-idf
+logger:
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [vivo_mount]
+vivo_mount:
+  # No transmission without a remote_id.
+  # remote_id: !secret vivo_remote_id
+  position_1:
+    name: Position 1
+  position_2:
+    name: Position 2

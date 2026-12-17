@@ -1,0 +1,9 @@
+.esphome/
+.venv/
+__pycache__/
+.direnv/
+secrets.yaml
+*.local.yaml
+*.bin
+*.elf
+.DS_Store
