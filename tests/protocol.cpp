@@ -2,21 +2,11 @@
 using namespace esphome::vivo_mount;
 
 // Synthetic input. No captured IDs or hardware required.
-constexpr auto p = encode(0x010203, command_for(Key::POSITION_1, 0));
+constexpr auto p = encode(0x010203, gesture(Key::POSITION_1).command);
 static_assert(p.header == 0xa5 && p.high == 1 && p.middle == 2 && p.low == 3);
 static_assert(p.command == 0xfe && p.checksum == 0xa9);
-static_assert(encode(0x010203, command_for(Key::POSITION_2, 2)).checksum == 0x92);
+static_assert(encode(0x010203, gesture(Key::POSITION_2).command).checksum == 0x92);
 static_assert(encode(0xffffff, 0xff).checksum == 0xa1);
-constexpr bool cadence() {
-  unsigned elapsed = 0;
-  for (unsigned i = 0; i < 14; ++i) {
-    if (command_for(Key::POSITION_1, i) != (i < 3 ? 0xfe : 0xff)) return false;
-    if (command_for(Key::POSITION_2, i) != (i < 3 ? 0xe7 : 0xff)) return false;
-    if (i + 1 < 14) elapsed += spacing_us(Key::POSITION_1, i);
-  }
-  return elapsed == 118686;
-}
-static_assert(cadence());
 
 constexpr bool test_learning() {
   Learner l;
@@ -36,30 +26,28 @@ constexpr bool test_learning() {
 }
 static_assert(test_learning());
 
-static_assert(press_frames(Key::LEARN_REMOTE) == 0);
-static_assert(RELEASE_FRAMES == 11);
-static_assert(command_for(Key::UP, 7) == 0xfb && command_for(Key::UP, 8) == 0xff);
-static_assert(command_for(Key::DOWN, 0) == 0xfd);
-static_assert(command_for(Key::LEFT, 0) == 0xfc);
-static_assert(command_for(Key::RIGHT, 0) == 0xf3);
-static_assert(command_for(Key::OK, 2) == 0xf9 && command_for(Key::OK, 3) == 0xff);
-static_assert(command_for(Key::SET, 0) == 0x7f);
-
-constexpr bool test_hold(uint32_t ms) {
-  uint32_t elapsed = 0;
-  for (unsigned i = 0; i < 1600 && elapsed < ms * 1000; ++i) {
-    auto gap = hold_interval(i, ms * 1000 - elapsed);
-    if (gap < 10000 || gap > 50000) return false;
-    elapsed += gap;
+constexpr unsigned presses(Gesture g) {
+  uint32_t t = 0;
+  unsigned n = 0;
+  while (t < g.duration_us) {
+    auto next = g.next(n++, t);
+    if (next <= t || next - t < 10000 || next - t > 50000 || next > g.duration_us) return 0;
+    t = next;
   }
-  return elapsed == ms * 1000;
+  return n;
 }
-static_assert(test_hold(100) && test_hold(2000) && test_hold(3000) && test_hold(30000));
+constexpr auto tap = gesture(Key::POSITION_1);
+static_assert(presses(tap) == 3 && tap.duration_us == 72756);
+static_assert(tap.duration_us + (RELEASE_FRAMES - 1) * RELEASE_US == 118686);
+static_assert(gesture(Key::MEM1).command == tap.command && gesture(Key::MEM2).command == 0xe7);
+static_assert(gesture(Key::MEM2).duration_us == 2150000 && presses(gesture(Key::MEM1)) > 65);
+static_assert(gesture(Key::LEARN_REMOTE).duration_us == 0);
+static_assert(gesture(Key::DOWN).duration_us == 240000 && gesture(Key::DOWN).command == 0xfd);
+static_assert(gesture(Key::LEFT).command == 0xfc && gesture(Key::RIGHT).command == 0xf3);
+static_assert(gesture(Key::OK).command == 0xf9 && gesture(Key::SET).command == 0x7f);
+static_assert(gesture(Key::OK, 5000).duration_us == tap.duration_us);
+static_assert(gesture(Key::UP, 3000).duration_us == 3000000 && gesture(Key::UP).command == 0xfb);
+static_assert(presses(gesture(Key::UP, 100)) > 0 && presses(gesture(Key::DOWN, 30000)) > 900);
 static_assert(valid_hold(Key::UP, 100) && valid_hold(Key::DOWN, 30000));
 static_assert(!valid_hold(Key::UP, 0) && !valid_hold(Key::DOWN, 30001));
 static_assert(!valid_hold(Key::OK, 5000) && !valid_hold(Key::SET, 2000));
-
-static_assert(command_for(Key::MEM1, 0) == 0xfe && command_for(Key::MEM2, 0) == 0xe7);
-static_assert(saves_position(Key::MEM1) && saves_position(Key::MEM2));
-static_assert(!saves_position(Key::POSITION_1) && !saves_position(Key::POSITION_2));
-static_assert(SAVE_MS > 2000 && test_hold(SAVE_MS));

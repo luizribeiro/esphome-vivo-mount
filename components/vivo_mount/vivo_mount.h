@@ -120,45 +120,43 @@ class Mount : public Component {
     return Result::TIMEOUT;
   }
 
+  void wait_until(uint32_t deadline, bool interruptible) {
+    int32_t remaining;
+    while ((remaining = int32_t(deadline - io_.now())) > 0 && !stopping_ &&
+           !(interruptible && released_)) {
+      if (remaining > int32_t(1000000 / configTICK_RATE_HZ + 500))
+        vTaskDelay(1);
+      else
+        io_.wait(15);
+    }
+  }
   bool send_key(Radio& radio, Key key, uint32_t ms) {
-    if (saves_position(key)) {
-      ms = SAVE_MS;
-      key = air_key(key);
-    }
     if (radio.begin() != Error::None) return false;
+    const Gesture g = gesture(key, ms);
     const auto start = io_.now();
-    uint32_t deadline = start;
-    unsigned presses = 0, releases = 0;
-    const bool directional = direction(key);
-    while (releases < RELEASE_FRAMES) {
-      int32_t remaining;
-      while ((remaining = int32_t(deadline - io_.now())) > 0) {
-        if (!releases && directional && released_) break;
-        if (remaining > int32_t(1000000 / configTICK_RATE_HZ + 500))
-          vTaskDelay(1);
-        else
-          io_.wait(15);
+    uint32_t elapsed = 0;
+    unsigned count = 0;
+    bool late = false;
+    while (elapsed < g.duration_us) {
+      if (stopping_ || (direction(key) && released_)) break;
+      // Never catch up by sending a burst of delayed commands.
+      if (io_.now() - start > elapsed + 1500) {
+        late = true;
+        break;
       }
-      if (stopping_) return false;
-      const bool cancelled = directional && released_;
-      if (cancelled && !presses) return false;
-      if (remaining < -1500 && !directional) return false;
-      const auto elapsed = deadline - start;
-      const bool expired = ms ? elapsed >= ms * 1000 || io_.now() - start >= ms * 1000
-                              : presses >= press_frames(key);
-      if (releases || expired || cancelled || remaining < -1500) {
-        if (remaining > 0 || remaining < -1500) deadline = io_.now();
-        if (radio.transmit(encode(remote_id_, 0xff)) != Error::None) return false;
-        ++releases;
-        deadline += 4593;
-      } else {
-        if (radio.transmit(encode(remote_id_, static_cast<uint8_t>(key))) != Error::None)
-          return false;
-        deadline += ms ? hold_interval(presses, ms * 1000 - elapsed) : repeat_us(presses);
-        ++presses;
-      }
+      if (radio.transmit(encode(remote_id_, g.command)) != Error::None) return false;
+      elapsed = g.next(count++, elapsed);
+      wait_until(start + elapsed, direction(key));
     }
-    return true;
+    if (!count || stopping_) return false;
+    // End even an interrupted gesture with the handheld release sequence.
+    auto deadline = io_.now();
+    for (unsigned i = 0; i < RELEASE_FRAMES; ++i) {
+      wait_until(deadline, false);
+      if (stopping_ || radio.transmit(encode(remote_id_, 0xff)) != Error::None) return false;
+      deadline += RELEASE_US;
+    }
+    return !late;
   }
 };
 
