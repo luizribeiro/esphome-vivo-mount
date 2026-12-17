@@ -102,7 +102,7 @@ Give a button an `id` to use it with ESPHome’s `button.press` action. See [the
 | `learn_remote` | Listen for SET from the handheld and save its ID locally. |
 | `status` | Report learning, radio errors and transmission status as a text sensor. |
 
-Memory writes are opt-in. Add the following under `vivo_mount` only if you want a single button press to replace an existing preset. The radio sequence follows the handheld captures. Saving to the mount has not been tested.
+Memory writes are opt-in. Add the following under `vivo_mount` only if you want a single button press to replace an existing preset. The remote repeats the preset command for as long as you hold MEM. The [manual](https://m.media-amazon.com/images/I/71njnCnZteL.pdf#page=2) specifies two seconds to save. The component adds 150 ms of margin. Saving to the mount has not been tested.
 
 ```yaml
   mem1:

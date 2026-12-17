@@ -53,7 +53,8 @@ constexpr Key air_key(Key key) {
   if (key == Key::MEM2) return Key::POSITION_2;
   return key;
 }
-// Both original memory buttons repeated the preset for just over 2.1 seconds.
+// MEM repeats the preset while held. The MM070 manual specifies 2 s to
+// save. Add 150 ms of margin for a one-shot button in Home Assistant.
 constexpr uint32_t SAVE_MS = 2150;
 constexpr bool direction(Key key) {
   return key == Key::UP || key == Key::DOWN || key == Key::LEFT || key == Key::RIGHT;
