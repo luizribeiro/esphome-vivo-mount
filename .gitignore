@@ -7,3 +7,4 @@ secrets.yaml
 *.bin
 *.elf
 .DS_Store
+.pre-commit-config.yaml

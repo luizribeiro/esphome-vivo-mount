@@ -1,0 +1,30 @@
+# USB bench build. Press BOOT after startup to listen. No movement controls.
+esphome:
+  name: vivo-learn
+esp32:
+  board: lilygo-t3-s3
+  framework:
+    type: esp-idf
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [vivo_mount]
+vivo_mount:
+  learn_remote:
+    id: learn
+    name: Learn remote
+binary_sensor:
+  - platform: gpio
+    id: boot_button
+    pin:
+      number: GPIO0
+      inverted: true
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on: 40ms
+    on_press:
+      - button.press: learn

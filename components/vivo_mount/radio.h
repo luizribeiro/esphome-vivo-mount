@@ -71,7 +71,7 @@ class Radio {
 
  public:
   explicit Radio(Board& backend) : io(backend) {}
-  Error begin() {
+  Error begin(bool receiving = false) {
     constexpr uint8_t sync[] = {0xaa, 0x46, 0xb2, 0x2a, 0x31};
     const auto* b = sync;
     constexpr uint8_t index = 2, shaping = 0x10, ramp = 0;
@@ -82,12 +82,13 @@ class Radio {
     io.wait(30000);
     constexpr uint32_t f = (uint64_t(2499936) << 18) / 52000;
     // GFSK 1 Mbps, h=0.75, BT=1, six payload bytes, no CRC or whitening.
-    if (!send(0x80, 0) || !send(0x8a, 0) || !send(0x86, f >> 16, f >> 8, f) ||
-        !send(0x8f, 0, 0) || !send(0x8b, 0x4c, index, shaping) ||
-        !send(0x8c, 0, 8, 16, 0, 6, 0, 8) ||
+    if (!send(0x80, 0) || !send(0x8a, 0) || !send(0x86, f >> 16, f >> 8, f) || !send(0x8f, 0, 0) ||
+        !send(0x8b, 0x4c, index, shaping) ||
+        // On receive, AA is the preamble and the remaining four bytes are sync.
+        !send(0x8c, receiving ? 0x10 : 0, receiving ? 6 : 8, 16, 0, 6, 0, 8) ||
         !send(0x18, 9, 0xce, b[0], b[1], b[2], b[3], b[4]) ||
         !send(0x8e, 0, ramp) ||  // -18 dBm, never use PA board
-        !send(0x8d, 0, 1, 0, 1, 0, 0, 0, 0))
+        !send(0x8d, 0, receiving ? 2 : 1, 0, receiving ? 2 : 1, 0, 0, 0, 0))
       return fault(Error::Busy);
     io.select(true);
     io.transfer(0x19);
@@ -100,7 +101,36 @@ class Radio {
     io.select(false);
     io.wait(10);
     if (!match) return fault(Error::Readback);
-    armed = true;
+    if (receiving) {
+      // Map RxDone to DIO1 and stay in continuous RX until stop().
+      if (!send(0x97, 255, 255) || !send(0x82, 0, 255, 255)) return fault(Error::Busy);
+    } else {
+      armed = true;
+    }
+    return Error::None;
+  }
+
+  Error receive(Payload& p) {
+    if (!ready()) return fault(Error::Busy);
+    io.select(true);
+    io.transfer(0x17);  // GetRxBufferStatus
+    io.transfer(0);
+    const uint8_t length = io.transfer(0);
+    const uint8_t offset = io.transfer(0);
+    io.select(false);
+    io.wait(10);
+    if (!ready()) return fault(Error::Busy);
+    io.select(true);
+    io.transfer(0x1b);  // ReadBuffer
+    io.transfer(offset);
+    io.transfer(0);
+    uint8_t data[6];
+    for (auto& byte : data) byte = io.transfer(0);
+    io.select(false);
+    io.wait(10);
+    if (!send(0x97, 255, 255)) return fault(Error::Busy);
+    if (length != 6) return Error::Invalid;
+    p = {data[0], data[1], data[2], data[3], data[4], data[5]};
     return Error::None;
   }
 

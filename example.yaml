@@ -11,8 +11,10 @@ external_components:
       path: components
     components: [vivo_mount]
 vivo_mount:
-  # No transmission without a remote_id.
-  # remote_id: !secret vivo_remote_id
+  learn_remote:
+    name: Learn remote
+  status:
+    name: Mount status
   position_1:
     name: Position 1
   position_2:

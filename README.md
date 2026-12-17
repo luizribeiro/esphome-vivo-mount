@@ -1,44 +1,51 @@
-# ESPHome for the VIVO MOUNT-E-MM070
+# ESPHome for VIVO TV mounts
 
-Two optional Home Assistant buttons recall the mount’s saved positions. The target is a LILYGO T3-S3 with an SX1280 **without a power amplifier** and ESP-IDF. This experimental external component has no separate Home Assistant integration or Nix runtime dependency.
+Recall the two saved positions of a VIVO MOUNT-E-MM070 from Home Assistant. The board learns your handheld remote’s ID over the air and remembers it across reboots. No remote ID goes in YAML.
 
-**Bench status.** Both presets worked on one MM070 with the standalone prototype. This ESPHome port needs on-device validation. The radio provides no position feedback. Presses during a transmission are ignored. The motor can continue moving after transmission ends. Keep the path clear and the physical power cutoff accessible.
+**Hardware** · [LILYGO T3-S3](https://wiki.lilygo.cc/products/t3-series/t3-s3/) with the SX1280 radio **without PA**, USB-C power, and a compatible remote with a SET button.
 
-**RF limits.** The bench profile is centered at 2499.936 MHz, inside the US [restricted band](https://www.law.cornell.edu/cfr/text/47/15.205). The [handheld filing](https://fccid.io/2AG62RMT-02) lists 2437 MHz. The discrepancy remains unresolved. Keep RF tests in an authorized, shielded setup. The example omits the ID and leaves the transmitter disabled.
+> [!IMPORTANT]
+> Experimental. Remote learning is awaiting hardware verification. The transmit profile overlaps a [US restricted band](https://www.law.cornell.edu/cfr/text/47/15.205). Keep transmission tests in an authorized, shielded setup. For receive-only testing over USB, use [learn.yaml](learn.yaml) and tap BOOT after startup to start listening.
 
-## Try it locally
+## Installation
 
-Copy `components/vivo_mount` into a `components` directory beside your ESPHome device YAML. Use [example.yaml](example.yaml) to compile offline, or merge its external_components and vivo_mount blocks into an existing T3-S3 configuration with Wi-Fi and the encrypted native API. The example alone has no network configuration.
-
-## Install from Git
-
-After publication, substitute the actual owner and a published release tag in this [external component](https://esphome.io/components/external_components/) template. Keep the rest of your device configuration local.
+Add this to your ESPHome device YAML alongside your Wi-Fi and native API settings. If you already have an `esp32` section, update it in place.
 
 ```yaml
+esp32:
+  board: lilygo-t3-s3
+  framework:
+    type: esp-idf
+
 external_components:
-  - source: github://OWNER/esphome-vivo-mount@TAG
+  - source: github://luizribeiro/esphome-vivo-mount@main
     components: [vivo_mount]
 
 vivo_mount:
-  # remote_id: !secret vivo_remote_id
+  learn_remote:
+    name: Learn remote
+  status:
+    name: Mount status
   position_1:
     name: Position 1
   position_2:
     name: Position 2
 ```
 
-At least one preset is required. With no remote_id the buttons do nothing. The component owns GPIO 5/3/6/7 for SCK/MISO/MOSI/CS and 8/9/36 for reset/DIO1/BUSY. Verify the board variant before use.
+For a local checkout, [example.yaml](example.yaml) loads the component from disk.
 
-For a contained test, supply your own paired handheld’s three-byte identifier as a 24-bit integer under `vivo_remote_id` in local `secrets.yaml` and uncomment the remote_id line. Preserve the byte order of the three bytes immediately following the A5 header in a decoded frame. No automatic learning, pairing or factory ID is included. Keep local builds private. ESPHome resolves secrets during code generation, so generated C++ and binaries contain the configured ID.
+## Learn a remote
 
-## Develop
+1. Press **Learn remote** in Home Assistant. Wait for **Listening**.
+2. Within 20 seconds, tap **SET** on the handheld that already operates your mount. Leave the mount’s pairing button alone.
+3. Look for **Remote learned**. After a reboot, **Ready** means the saved ID loaded successfully.
 
-An installed ESPHome CLI works directly. For a pinned CLI, run the following from the repository root with uv and a C++17 compiler. Optionally enter `nix develop` first. ESPHome downloads its own ESP-IDF toolchain on the first compile.
+Repeat to replace the saved remote. A timeout keeps the previous ID. Learning changes only the ESP32’s local settings.
 
-```sh
-c++ -std=c++17 -I. -fsyntax-only tests/protocol.cpp
-uv run --with esphome==2026.12.1 esphome config example.yaml
-uv run --with esphome==2026.12.1 esphome compile example.yaml
-```
+## Recall a position
 
-The test uses synthetic values and checks byte order, checksum wrapping, both presets, release and timing. None of these commands flashes a board.
+Press **Position 1** or **Position 2** to recall a preset saved on the mount. Keep the travel path clear. **Sent** confirms radio transmission. The mount provides no position feedback.
+
+You can omit either preset, both presets, or the status sensor. Only `learn_remote` is required.
+
+[MIT license](LICENSE)

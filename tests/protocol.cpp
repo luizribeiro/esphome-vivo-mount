@@ -17,3 +17,21 @@ constexpr bool cadence() {
   return elapsed == 118686;
 }
 static_assert(cadence());
+
+constexpr bool test_learning() {
+  Learner l;
+  constexpr auto first = encode(0x010203, 0x7f);
+  constexpr auto second = encode(0x121314, 0x7f);
+  auto bad = first;
+  ++bad.checksum;
+  if (l.observe(first, 0) || l.observe(bad, 20000)) return false;
+  bad = first;
+  bad.header = 0;
+  if (l.observe(bad, 30000) || l.observe(first, 600000)) return false;
+  if (l.observe(second, 630000) || l.observe(second, 630001)) return false;
+  if (!l.observe(second, 670000) || l.id() != 0x121314) return false;
+  if (l.observe(encode(0x121314, 0xfe), 690000) || l.observe(encode(0x121314, 0xff), 720000))
+    return false;
+  return !l.observe(first, UINT32_MAX - 10000) && l.observe(first, 15000);
+}
+static_assert(test_learning());
