@@ -2,10 +2,23 @@
 
 Move a VIVO MOUNT-E-MM070, retract it, or recall either saved position from Home Assistant. Learn the ID from your handheld or supply a fixed ID in ESPHome.
 
-**Hardware** · [LILYGO T3-S3](https://wiki.lilygo.cc/products/t3-series/t3-s3/) with the SX1280 radio **without PA** and USB-C power. A handheld with a SET button is only needed for learning.
-
 > [!IMPORTANT]
-> Experimental. Learning and power-cycle persistence have been tested on a T3-S3. The two presets worked with the standalone prototype. ESPHome movement controls still need hardware testing. The transmit profile overlaps a [US restricted band](https://www.law.cornell.edu/cfr/text/47/15.205). Keep transmission tests in an authorized, shielded setup. For receive-only testing over USB, use [learn.yaml](learn.yaml) and tap BOOT after startup to start listening.
+> The transmit profile overlaps a [US restricted band](https://www.law.cornell.edu/cfr/text/47/15.205). Keep transmission tests in an authorized, shielded setup. For receive-only testing over USB, use [learn.yaml](learn.yaml) and tap BOOT after startup to start listening.
+
+## Hardware compatibility
+
+Tested with a **VIVO MOUNT-E-MM070** and handheld remotes bearing FCC ID [`2AG62RMT-02`](https://fccid.io/2AG62RMT-02). A handheld with a SET button is only needed for learning.
+
+| Board or radio | Support |
+| --- | --- |
+| LILYGO T3-S3 V1.3 · SX1280 **without PA** | Tested with USB-C power. ESPHome learned the remote ID and retained it through a power cycle. |
+| LILYGO T3-S3 · SX1280 **with PA** | Unsupported. The driver does not control the external power amplifier. |
+| Other ESP32-S3 boards with an SX1280 | Untested. The driver uses the T3-S3 pin assignments. |
+| SX1262, SX1276 or SX1278 | Incompatible. These are sub-GHz radios. |
+
+**Check the radio variant before flashing.** PA stands for power amplifier. If you see `SX1280 PA` or a circled `PA`, skip this build. If the board is unmarked, confirm the non-PA variant from your order details. Compare your board with [LILYGO’s SX1280 hardware guide](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/docs/en/t3_s3_sx1280/t3_s3_sx1280_hw.md).
+
+The standalone prototype recalled both saved positions on the MM070. ESPHome movement controls still need hardware testing.
 
 ## Installation
 
