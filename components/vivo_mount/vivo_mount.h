@@ -13,6 +13,10 @@
 namespace esphome::vivo_mount {
 class Mount : public Component {
  public:
+  void set_pins(int sck, int mosi, int cs, int rst, int miso, int busy, int dio1) {
+    io_ = {gpio_num_t(sck),  gpio_num_t(mosi), gpio_num_t(cs),  gpio_num_t(rst),
+           gpio_num_t(miso), gpio_num_t(busy), gpio_num_t(dio1)};
+  }
   void set_remote_id(uint32_t id) { remote_id_ = id; }
   void set_status_sensor(text_sensor::TextSensor* sensor) { status_ = sensor; }
   void setup() override {

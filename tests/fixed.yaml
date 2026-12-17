@@ -11,6 +11,13 @@ external_components:
       path: ../components
     components: [vivo_mount]
 vivo_mount:
+  sck_pin: GPIO12
+  mosi_pin: GPIO11
+  miso_pin: GPIO13
+  cs_pin: GPIO10
+  reset_pin: GPIO14
+  dio1_pin: GPIO15
+  busy_pin: GPIO16
   remote_id: 0x010203
   up:
     name: Move up

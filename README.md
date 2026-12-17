@@ -47,6 +47,15 @@ vivo_mount:
 
 For a local checkout, [example.yaml](example.yaml) loads the component from disk.
 
+## SX1280 wiring
+
+The T3-S3 needs no pin configuration. For a separate non-PA SX1280 on an ESP32-S3, override these defaults under `vivo_mount`. Use seven distinct GPIOs dedicated to the radio. The component drives SPI directly. Other boards are untested.
+
+| Signal | SCK | MOSI | MISO | CS | RESET | BUSY | DIO1 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Option | `sck_pin` | `mosi_pin` | `miso_pin` | `cs_pin` | `reset_pin` | `busy_pin` | `dio1_pin` |
+| Default GPIO | 5 | 6 | 3 | 7 | 8 | 36 | 9 |
+
 ## Remote ID
 
 Choose exactly one of `learn_remote` and `remote_id`.

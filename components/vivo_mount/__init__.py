@@ -1,6 +1,6 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome import automation
+from esphome import automation, pins
 from esphome.components import button, esp32, text_sensor
 from esphome.const import CONF_ID
 
@@ -21,10 +21,30 @@ DIRECTION_BUTTON = button.button_schema(Control).extend(
 )
 
 
+# Reserve the radio's dedicated pins through ESPHome's GPIO registry.
+OUTPUTS = {"sck_pin": 5, "mosi_pin": 6, "cs_pin": 7, "reset_pin": 8}
+INPUTS = {"miso_pin": 3, "busy_pin": 36, "dio1_pin": 9}
+RADIO_PINS = (*OUTPUTS, *INPUTS)
+
+
+def distinct_pins(config):
+    if len({config[k] for k in RADIO_PINS}) != len(RADIO_PINS):
+        raise cv.Invalid("Each SX1280 signal requires its own GPIO")
+    return config
+
+
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(Mount),
+            **{
+                cv.Optional(k, default=v): pins.internal_gpio_output_pin_number
+                for k, v in OUTPUTS.items()
+            },
+            **{
+                cv.Optional(k, default=v): pins.internal_gpio_input_pin_number
+                for k, v in INPUTS.items()
+            },
             cv.Optional("remote_id"): cv.hex_int_range(min=0, max=0xFFFFFF),
             cv.Optional("learn_remote"): button.button_schema(Control),
             **{cv.Optional(key): button.button_schema(Control) for key in BUTTONS},
@@ -32,6 +52,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional("status"): text_sensor.text_sensor_schema(),
         }
     ).extend(cv.COMPONENT_SCHEMA),
+    distinct_pins,
     cv.has_exactly_one_key("learn_remote", "remote_id"),
     esp32.only_on_variant(supported=[esp32.VARIANT_ESP32S3]),
 )
@@ -40,6 +61,7 @@ CONFIG_SCHEMA = cv.All(
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
+    cg.add(var.set_pins(*(config[key] for key in RADIO_PINS)))
     if "remote_id" in config:
         cg.add(var.set_remote_id(config["remote_id"]))
     if "status" in config:

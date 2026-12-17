@@ -6,36 +6,37 @@
 
 namespace esphome::vivo_mount {
 struct Board {
+  gpio_num_t sck, mosi, cs, rst, miso, busy_pin, dio1;
   bool setup() {
     gpio_config_t cfg{};
     cfg.mode = GPIO_MODE_OUTPUT;
-    cfg.pin_bit_mask = (1ULL << 5) | (1ULL << 6) | (1ULL << 7) | (1ULL << 8);
+    cfg.pin_bit_mask = (1ULL << sck) | (1ULL << mosi) | (1ULL << cs) | (1ULL << rst);
     if (gpio_config(&cfg) != ESP_OK) return false;
     reset(true);
     select(false);
-    gpio_set_level(GPIO_NUM_5, 0);
+    gpio_set_level(sck, 0);
     cfg.mode = GPIO_MODE_INPUT;
-    cfg.pin_bit_mask = (1ULL << 3) | (1ULL << 9) | (1ULL << 36);
+    cfg.pin_bit_mask = (1ULL << miso) | (1ULL << dio1) | (1ULL << busy_pin);
     return gpio_config(&cfg) == ESP_OK;
   }
   uint32_t now() { return uint32_t(esp_timer_get_time()); }
   void wait(unsigned us) { esp_rom_delay_us(us); }
-  bool busy() { return gpio_get_level(GPIO_NUM_36); }
-  bool done() { return gpio_get_level(GPIO_NUM_9); }
-  void reset(bool active) { gpio_set_level(GPIO_NUM_8, !active); }
+  bool busy() { return gpio_get_level(busy_pin); }
+  bool done() { return gpio_get_level(dio1); }
+  void reset(bool active) { gpio_set_level(rst, !active); }
   void select(bool active) {
-    gpio_set_level(GPIO_NUM_7, !active);
+    gpio_set_level(cs, !active);
     wait(1);
   }
   uint8_t transfer(uint8_t b) {
     uint8_t in = 0;
     for (int i = 7; i >= 0; i--) {
-      gpio_set_level(GPIO_NUM_6, (b >> i) & 1);
+      gpio_set_level(mosi, (b >> i) & 1);
       wait(1);
-      gpio_set_level(GPIO_NUM_5, 1);
+      gpio_set_level(sck, 1);
       wait(1);
-      in = (in << 1) | gpio_get_level(GPIO_NUM_3);
-      gpio_set_level(GPIO_NUM_5, 0);
+      in = (in << 1) | gpio_get_level(miso);
+      gpio_set_level(sck, 0);
     }
     return in;
   }
