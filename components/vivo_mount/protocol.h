@@ -45,6 +45,12 @@ enum class Key : uint8_t {
   SET = 0x7f
 };
 
+constexpr bool direction(Key key) {
+  return key == Key::UP || key == Key::DOWN || key == Key::LEFT || key == Key::RIGHT;
+}
+constexpr bool valid_hold(Key key, uint32_t ms) {
+  return direction(key) && ms >= 100 && ms <= 30000;
+}
 constexpr unsigned press_frames(Key key) {
   switch (key) {
     case Key::LEARN_REMOTE:
@@ -62,10 +68,20 @@ constexpr unsigned RELEASE_FRAMES = 11;
 constexpr uint8_t command_for(Key key, unsigned frame) {
   return frame < press_frames(key) ? static_cast<uint8_t>(key) : 0xff;
 }
-constexpr uint32_t spacing_us(Key key, unsigned frame) {
+constexpr uint32_t repeat_us(unsigned frame) {
   constexpr uint32_t press[] = {30041, 20690, 22025, 30040, 39391, 28705, 32711,
                                 39391, 23361, 32711, 22026, 24697, 32711, 30041,
                                 20690, 34048, 35383, 35384, 35383, 34047};
-  return frame < press_frames(key) ? press[frame % 20] : 4593;
+  return press[frame % (sizeof(press) / sizeof(press[0]))];
+}
+constexpr uint32_t spacing_us(Key key, unsigned frame) {
+  return frame < press_frames(key) ? repeat_us(frame) : 4593;
+}
+
+// Keep the final release at the requested deadline. Merge a sub-10 ms
+// remainder into the previous interval instead of sending an extra press.
+constexpr uint32_t hold_interval(unsigned frame, uint32_t remaining) {
+  const auto gap = repeat_us(frame);
+  return remaining < gap + 10000 ? remaining : gap;
 }
 }  // namespace esphome::vivo_mount

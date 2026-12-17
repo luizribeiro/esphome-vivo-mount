@@ -44,3 +44,17 @@ static_assert(command_for(Key::LEFT, 0) == 0xfc);
 static_assert(command_for(Key::RIGHT, 0) == 0xf3);
 static_assert(command_for(Key::OK, 2) == 0xf9 && command_for(Key::OK, 3) == 0xff);
 static_assert(command_for(Key::SET, 0) == 0x7f);
+
+constexpr bool test_hold(uint32_t ms) {
+  uint32_t elapsed = 0;
+  for (unsigned i = 0; i < 1600 && elapsed < ms * 1000; ++i) {
+    auto gap = hold_interval(i, ms * 1000 - elapsed);
+    if (gap < 10000 || gap > 50000) return false;
+    elapsed += gap;
+  }
+  return elapsed == ms * 1000;
+}
+static_assert(test_hold(100) && test_hold(2000) && test_hold(3000) && test_hold(30000));
+static_assert(valid_hold(Key::UP, 100) && valid_hold(Key::DOWN, 30000));
+static_assert(!valid_hold(Key::UP, 0) && !valid_hold(Key::DOWN, 30001));
+static_assert(!valid_hold(Key::OK, 5000) && !valid_hold(Key::SET, 2000));

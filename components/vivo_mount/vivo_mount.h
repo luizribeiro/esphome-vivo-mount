@@ -13,12 +13,15 @@
 namespace esphome::vivo_mount {
 class Mount : public Component {
  public:
+  void set_remote_id(uint32_t id) { remote_id_ = id; }
   void set_status_sensor(text_sensor::TextSensor* sensor) { status_ = sensor; }
   void setup() override {
-    // One fixed radio per board. Persist a version marker with the 24-bit value.
-    pref_ = global_preferences->make_preference<uint32_t>(0x56495631);
-    uint32_t stored;
-    if (pref_.load(&stored) && (stored >> 24) == 1) remote_id_ = stored & 0xffffff;
+    // A fixed ID bypasses preferences and leaves a previously learned ID intact.
+    if (remote_id_ == UINT32_MAX) {
+      pref_ = global_preferences->make_preference<uint32_t>(0x56495631);
+      uint32_t stored;
+      if (pref_.load(&stored) && (stored >> 24) == 1) remote_id_ = stored & 0xffffff;
+    }
     if (!io_.setup() || xTaskCreate(worker, "vivo", 4096, this, 4, &task_) != pdPASS) {
       mark_failed();
       report("Setup failed");
@@ -26,14 +29,20 @@ class Mount : public Component {
     }
     report(remote_id_ == UINT32_MAX ? "No remote" : "Ready");
   }
-  void press(Key key) {
+  void hold(Key key, uint32_t ms) {
+    if (valid_hold(key, ms)) press(key, ms);
+  }
+  void release() { released_ = true; }
+  void press(Key key, uint32_t ms = 0) {
+    if (ms && !valid_hold(key, ms)) return;
     if (!task_ || stopping_ || busy_) return;
     if (key != Key::LEARN_REMOTE && remote_id_ == UINT32_MAX) {
       report("Learn a remote first");
       return;
     }
+    released_ = false;
     busy_ = true;
-    xTaskNotify(task_, static_cast<uint32_t>(key), eSetValueWithOverwrite);
+    xTaskNotify(task_, (ms << 8) | static_cast<uint32_t>(key), eSetValueWithOverwrite);
     if (key == Key::LEARN_REMOTE) report("Listening");
   }
   void on_shutdown() override { stopping_ = true; }
@@ -65,7 +74,7 @@ class Mount : public Component {
   uint32_t remote_id_ = UINT32_MAX, candidate_ = UINT32_MAX;
   TaskHandle_t task_ = nullptr;
   bool busy_ = false;
-  std::atomic<bool> stopping_{false};
+  std::atomic<bool> stopping_{false}, released_{false};
   std::atomic<Result> result_{Result::PENDING};
 
   void report(const char* message) {
@@ -78,12 +87,12 @@ class Mount : public Component {
     for (;;) {
       uint32_t request = 0;
       xTaskNotifyWait(0, UINT32_MAX, &request, portMAX_DELAY);
-      const auto key = static_cast<Key>(request);
+      const auto key = static_cast<Key>(request & 255);
       Result result;
       if (key == Key::LEARN_REMOTE)
         result = self.learn(radio);
       else
-        result = self.send_key(radio, key) ? Result::SENT : Result::ERROR;
+        result = self.send_key(radio, key, request >> 8) ? Result::SENT : Result::ERROR;
       radio.stop();
       self.result_ = result;
     }
@@ -107,20 +116,39 @@ class Mount : public Component {
     return Result::TIMEOUT;
   }
 
-  bool send_key(Radio& radio, Key key) {
+  bool send_key(Radio& radio, Key key, uint32_t ms) {
     if (radio.begin() != Error::None) return false;
-    uint32_t deadline = io_.now();
-    for (unsigned i = 0; i < press_frames(key) + RELEASE_FRAMES; ++i) {
+    const auto start = io_.now();
+    uint32_t deadline = start;
+    unsigned presses = 0, releases = 0;
+    const bool directional = direction(key);
+    while (releases < RELEASE_FRAMES) {
       int32_t remaining;
       while ((remaining = int32_t(deadline - io_.now())) > 0) {
+        if (!releases && directional && released_) break;
         if (remaining > int32_t(1000000 / configTICK_RATE_HZ + 500))
           vTaskDelay(1);
         else
           io_.wait(15);
       }
-      if (stopping_ || remaining < -1500) return false;
-      if (radio.transmit(encode(remote_id_, command_for(key, i))) != Error::None) return false;
-      deadline += spacing_us(key, i);
+      if (stopping_) return false;
+      const bool cancelled = directional && released_;
+      if (cancelled && !presses) return false;
+      if (remaining < -1500 && !directional) return false;
+      const auto elapsed = deadline - start;
+      const bool expired = ms ? elapsed >= ms * 1000 || io_.now() - start >= ms * 1000
+                              : presses >= press_frames(key);
+      if (releases || expired || cancelled || remaining < -1500) {
+        if (remaining > 0 || remaining < -1500) deadline = io_.now();
+        if (radio.transmit(encode(remote_id_, 0xff)) != Error::None) return false;
+        ++releases;
+        deadline += 4593;
+      } else {
+        if (radio.transmit(encode(remote_id_, static_cast<uint8_t>(key))) != Error::None)
+          return false;
+        deadline += ms ? hold_interval(presses, ms * 1000 - elapsed) : repeat_us(presses);
+        ++presses;
+      }
     }
     return true;
   }
@@ -128,11 +156,12 @@ class Mount : public Component {
 
 class Control : public button::Button {
  public:
-  Control(Mount* mount, Key key) : mount_(mount), key_(key) {}
+  Control(Mount* mount, Key key, uint32_t ms) : mount_(mount), key_(key), ms_(ms) {}
 
  protected:
-  void press_action() override { mount_->press(key_); }
+  void press_action() override { mount_->press(key_, ms_); }
   Mount* mount_;
   Key key_;
+  uint32_t ms_;
 };
 }  // namespace esphome::vivo_mount

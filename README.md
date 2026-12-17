@@ -1,8 +1,8 @@
 # ESPHome for VIVO TV mounts
 
-Move a VIVO MOUNT-E-MM070, retract it, or recall either saved position from Home Assistant. The board learns your handheld remote’s ID over the air and remembers it across reboots. No remote ID goes in YAML.
+Move a VIVO MOUNT-E-MM070, retract it, or recall either saved position from Home Assistant. Learn the ID from your handheld or supply a fixed ID in ESPHome.
 
-**Hardware** · [LILYGO T3-S3](https://wiki.lilygo.cc/products/t3-series/t3-s3/) with the SX1280 radio **without PA**, USB-C power, and a compatible remote with a SET button.
+**Hardware** · [LILYGO T3-S3](https://wiki.lilygo.cc/products/t3-series/t3-s3/) with the SX1280 radio **without PA** and USB-C power. A handheld with a SET button is only needed for learning.
 
 > [!IMPORTANT]
 > Experimental. Learning and power-cycle persistence have been tested on a T3-S3. The two presets worked with the standalone prototype. ESPHome movement controls still need hardware testing. The transmit profile overlaps a [US restricted band](https://www.law.cornell.edu/cfr/text/47/15.205). Keep transmission tests in an authorized, shielded setup. For receive-only testing over USB, use [learn.yaml](learn.yaml) and tap BOOT after startup to start listening.
@@ -34,7 +34,11 @@ vivo_mount:
 
 For a local checkout, [example.yaml](example.yaml) loads the component from disk.
 
-## Learn a remote
+## Remote ID
+
+Choose exactly one of `learn_remote` and `remote_id`.
+
+### Learn from a handheld
 
 1. Press **Learn remote** in Home Assistant. Wait for **Listening**.
 2. Within 20 seconds, tap **SET** on the handheld that already operates your mount. Leave the mount’s pairing button alone.
@@ -42,14 +46,32 @@ For a local checkout, [example.yaml](example.yaml) loads the component from disk
 
 Repeat to replace the saved remote. A timeout keeps the previous ID. Learning changes only the ESP32’s local settings.
 
+### Use a fixed ID
+
+For a known 24-bit ID, replace the `vivo_mount` block above with the following and define `vivo_remote_id` in your local `secrets.yaml` as a six-digit hexadecimal integer with a `0x` prefix.
+
+```yaml
+vivo_mount:
+  remote_id: !secret vivo_remote_id
+  up:
+    name: Raise for two seconds
+    duration: 2s
+  down:
+    name: Lower
+```
+
+Fixed mode bypasses saved preferences and leaves any learned ID intact. The build embeds the fixed ID in generated code and firmware. Keep both private.
+
+The mount must recognize the ID. A new ID would require pairing with the receiver. Sending `set` for a new ID is experimental and may replace an existing pairing.
+
 ## Controls
 
-Only `learn_remote` is required. Give a button an `id` to use it with ESPHome’s `button.press` action. See [the MM070 instructions](https://m.media-amazon.com/images/I/818n%2BaAj2yL.pdf#page=3) for the mount’s behavior.
+Give a button an `id` to use it with ESPHome’s `button.press` action. See [the MM070 instructions](https://m.media-amazon.com/images/I/818n%2BaAj2yL.pdf#page=3) for the mount’s behavior.
 
 | YAML key | Action |
 | --- | --- |
 | `position_1`, `position_2` | Recall a saved position. |
-| `up`, `down` | Send a single directional press of about 240 ms. |
+| `up`, `down` | Nudge for about 240 ms by default, or configure `duration`. |
 | `left`, `right` | Send a lateral nudge. The MM070 manual only lists vertical movement. |
 | `ok` | Tap OK to retract. Long-press reset is excluded. |
 | `set` | Transmit the handheld’s SET command. Omit unless deliberately pairing a receiver. |
@@ -57,5 +79,40 @@ Only `learn_remote` is required. Give a button an `id` to use it with ESPHome’
 | `status` | Report learning, radio errors and transmission status as a text sensor. |
 
 Keep the travel path clear. **Sent** confirms radio transmission. The mount provides no position feedback. Button presses are ignored while the radio is busy.
+
+## Timed holds and physical buttons
+
+Set `duration` on a directional button for a fixed press, or use `vivo_mount.hold` in an automation. Give the component `id: tv` under `vivo_mount`. A timed action starts immediately and returns while the board sends the hold.
+
+```yaml
+then:
+  - vivo_mount.hold:
+      id: tv
+      direction: down
+      duration: 3s
+```
+
+For a physical pushbutton wired to ground, use a free input GPIO and release when the switch opens. The board repeats the command locally until release or the timeout, whichever comes first.
+
+```yaml
+binary_sensor:
+  - platform: gpio
+    id: physical_up
+    pin:
+      number: GPIO4
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - vivo_mount.hold:
+          id: tv
+          direction: up
+    on_release:
+      - vivo_mount.release:
+          id: tv
+```
+
+Holds accept `up`, `down`, `left` and `right`. Durations range from 100 ms to 30 s. Omitting the action duration selects the 30 s cutoff. Release ends an active directional press and sends the remote’s release sequence. It cannot cancel automatic preset travel. See [the complete test configuration](tests/hold.yaml).
 
 [MIT license](LICENSE)

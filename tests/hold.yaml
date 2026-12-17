@@ -1,0 +1,30 @@
+packages:
+  base: !include ../example.yaml
+vivo_mount:
+  id: tv
+  up:
+    duration: 2s
+binary_sensor:
+  - platform: gpio
+    id: physical_up
+    pin:
+      number: GPIO4
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - vivo_mount.hold:
+          id: tv
+          direction: up
+    on_release:
+      - vivo_mount.release:
+          id: tv
+button:
+  - platform: template
+    name: Lower three seconds
+    on_press:
+      - vivo_mount.hold:
+          id: tv
+          direction: down
+          duration: 3s

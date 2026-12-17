@@ -1,0 +1,19 @@
+# Compile fixture only. Synthetic identifier.
+esphome:
+  name: vivo-fixed
+esp32:
+  board: lilygo-t3-s3
+  framework:
+    type: esp-idf
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [vivo_mount]
+vivo_mount:
+  remote_id: 0x010203
+  up:
+    name: Move up
+    duration: 2s
+  set:
+    name: Send SET
