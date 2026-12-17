@@ -35,6 +35,8 @@ class Learner {
 // Local learning is a receiver operation, never a radio command.
 enum class Key : uint8_t {
   LEARN_REMOTE = 0,
+  MEM1 = 1,  // Local gestures. Both reuse a preset command on the air.
+  MEM2 = 2,
   POSITION_1 = 0xfe,
   POSITION_2 = 0xe7,
   UP = 0xfb,
@@ -45,6 +47,14 @@ enum class Key : uint8_t {
   SET = 0x7f
 };
 
+constexpr bool saves_position(Key key) { return key == Key::MEM1 || key == Key::MEM2; }
+constexpr Key air_key(Key key) {
+  if (key == Key::MEM1) return Key::POSITION_1;
+  if (key == Key::MEM2) return Key::POSITION_2;
+  return key;
+}
+// Both original memory buttons repeated the preset for just over 2.1 seconds.
+constexpr uint32_t SAVE_MS = 2150;
 constexpr bool direction(Key key) {
   return key == Key::UP || key == Key::DOWN || key == Key::LEFT || key == Key::RIGHT;
 }
@@ -66,7 +76,7 @@ constexpr unsigned press_frames(Key key) {
 }
 constexpr unsigned RELEASE_FRAMES = 11;
 constexpr uint8_t command_for(Key key, unsigned frame) {
-  return frame < press_frames(key) ? static_cast<uint8_t>(key) : 0xff;
+  return frame < press_frames(key) ? static_cast<uint8_t>(air_key(key)) : 0xff;
 }
 constexpr uint32_t repeat_us(unsigned frame) {
   constexpr uint32_t press[] = {30041, 20690, 22025, 30040, 39391, 28705, 32711,

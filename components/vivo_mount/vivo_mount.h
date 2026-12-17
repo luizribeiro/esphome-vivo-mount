@@ -117,6 +117,10 @@ class Mount : public Component {
   }
 
   bool send_key(Radio& radio, Key key, uint32_t ms) {
+    if (saves_position(key)) {
+      ms = SAVE_MS;
+      key = air_key(key);
+    }
     if (radio.begin() != Error::None) return false;
     const auto start = io_.now();
     uint32_t deadline = start;

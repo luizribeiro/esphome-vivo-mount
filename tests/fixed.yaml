@@ -17,3 +17,7 @@ vivo_mount:
     duration: 2s
   set:
     name: Send SET
+  mem1:
+    name: Save current position to 1
+  mem2:
+    name: Save current position to 2

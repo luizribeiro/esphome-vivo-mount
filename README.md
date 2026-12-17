@@ -85,12 +85,22 @@ Give a button an `id` to use it with ESPHome’s `button.press` action. See [the
 | YAML key | Action |
 | --- | --- |
 | `position_1`, `position_2` | Recall a saved position. |
+| `mem1`, `mem2` | **Overwrite** the corresponding saved position by holding the preset for 2.15 seconds. |
 | `up`, `down` | Nudge for about 240 ms by default, or configure `duration`. |
 | `left`, `right` | Send a lateral nudge. The MM070 manual only lists vertical movement. |
 | `ok` | Tap OK to retract. Long-press reset is excluded. |
 | `set` | Transmit the handheld’s SET command. Omit unless deliberately pairing a receiver. |
 | `learn_remote` | Listen for SET from the handheld and save its ID locally. |
 | `status` | Report learning, radio errors and transmission status as a text sensor. |
+
+Memory writes are opt-in. Add the following under `vivo_mount` only if you want a single button press to replace an existing preset. The radio sequence follows the handheld captures. Saving to the mount has not been tested.
+
+```yaml
+  mem1:
+    name: Save current position to 1
+  mem2:
+    name: Save current position to 2
+```
 
 Keep the travel path clear. **Sent** confirms radio transmission. The mount provides no position feedback. Button presses are ignored while the radio is busy.
 

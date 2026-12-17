@@ -11,7 +11,7 @@ Mount = ns.class_("Mount", cg.Component)
 Control = ns.class_("Control", button.Button)
 Key = ns.enum("Key", is_class=True)
 DIRECTIONS = ("up", "down", "left", "right")
-BUTTONS = ("position_1", "position_2", "ok", "set")
+BUTTONS = ("position_1", "position_2", "ok", "set", "mem1", "mem2")
 DURATION = cv.All(
     cv.positive_time_period_milliseconds,
     cv.Range(min=cv.TimePeriod(milliseconds=100), max=cv.TimePeriod(seconds=30)),

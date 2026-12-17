@@ -58,3 +58,8 @@ static_assert(test_hold(100) && test_hold(2000) && test_hold(3000) && test_hold(
 static_assert(valid_hold(Key::UP, 100) && valid_hold(Key::DOWN, 30000));
 static_assert(!valid_hold(Key::UP, 0) && !valid_hold(Key::DOWN, 30001));
 static_assert(!valid_hold(Key::OK, 5000) && !valid_hold(Key::SET, 2000));
+
+static_assert(command_for(Key::MEM1, 0) == 0xfe && command_for(Key::MEM2, 0) == 0xe7);
+static_assert(saves_position(Key::MEM1) && saves_position(Key::MEM2));
+static_assert(!saves_position(Key::POSITION_1) && !saves_position(Key::POSITION_2));
+static_assert(SAVE_MS > 2000 && test_hold(SAVE_MS));
