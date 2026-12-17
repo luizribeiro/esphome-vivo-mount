@@ -18,6 +18,7 @@ class Mount : public Component {
            gpio_num_t(miso), gpio_num_t(busy), gpio_num_t(dio1)};
   }
   void set_remote_id(uint32_t id) { remote_id_ = id; }
+  void set_last_command(text_sensor::TextSensor* sensor) { last_ = sensor; }
   void set_status_sensor(text_sensor::TextSensor* sensor) { status_ = sensor; }
   void setup() override {
     // A fixed ID bypasses preferences and leaves a previously learned ID intact.
@@ -40,10 +41,17 @@ class Mount : public Component {
   void press(Key key, uint32_t ms = 0) {
     if (ms && !valid_hold(key, ms)) return;
     if (!task_ || stopping_ || busy_) return;
+    if (key == Key::FORGET_REMOTE) {
+      busy_ = true;
+      store_remote(UINT32_MAX);
+      busy_ = false;
+      return;
+    }
     if (key != Key::LEARN_REMOTE && remote_id_ == UINT32_MAX) {
       report("Learn a remote first");
       return;
     }
+    active_ = key;
     released_ = false;
     busy_ = true;
     xTaskNotify(task_, (ms << 8) | static_cast<uint32_t>(key), eSetValueWithOverwrite);
@@ -55,17 +63,14 @@ class Mount : public Component {
     if (result == Result::PENDING) return;
     // Preferences and entity updates run exclusively on the ESPHome thread.
     if (result == Result::LEARNED) {
-      const uint32_t stored = 0x01000000 | candidate_;
-      if (candidate_ != remote_id_ && (!pref_.save(&stored) || !global_preferences->sync())) {
-        report("Save failed");
-      } else {
-        remote_id_ = candidate_;
-        report("Remote learned");
-      }
+      store_remote(candidate_);
     } else if (result == Result::TIMEOUT) {
       report("Learning timed out");
+    } else if (result == Result::SENT) {
+      if (last_) last_->publish_state(command_name(active_));
+      report("Sent");
     } else {
-      report(result == Result::SENT ? "Sent" : "Radio error");
+      report("Radio error");
     }
     busy_ = false;
   }
@@ -74,13 +79,50 @@ class Mount : public Component {
   enum class Result { PENDING, LEARNED, TIMEOUT, SENT, ERROR };
   Board io_;
   ESPPreferenceObject pref_;
-  text_sensor::TextSensor* status_ = nullptr;
+  text_sensor::TextSensor *status_ = nullptr, *last_ = nullptr;
+  Key active_ = Key::LEARN_REMOTE;
   uint32_t remote_id_ = UINT32_MAX, candidate_ = UINT32_MAX;
   TaskHandle_t task_ = nullptr;
   bool busy_ = false;
   std::atomic<bool> stopping_{false}, released_{false};
   std::atomic<Result> result_{Result::PENDING};
 
+  void store_remote(uint32_t id) {
+    // Zero has no format marker and cannot load as a valid learned ID.
+    const uint32_t stored = id == UINT32_MAX ? 0 : 0x01000000 | id;
+    if (id != remote_id_ && (!pref_.save(&stored) || !global_preferences->sync())) {
+      report("Save failed");
+      return;
+    }
+    candidate_ = remote_id_ = id;
+    report(id == UINT32_MAX ? "No remote" : "Remote learned");
+  }
+  static const char* command_name(Key key) {
+    switch (key) {
+      case Key::UP:
+        return "Up";
+      case Key::DOWN:
+        return "Down";
+      case Key::LEFT:
+        return "Left";
+      case Key::RIGHT:
+        return "Right";
+      case Key::POSITION_1:
+        return "Position 1";
+      case Key::POSITION_2:
+        return "Position 2";
+      case Key::MEM1:
+        return "MEM1";
+      case Key::MEM2:
+        return "MEM2";
+      case Key::SET:
+        return "SET";
+      case Key::OK:
+        return "OK";
+      default:
+        return "";
+    }
+  }
   void report(const char* message) {
     ESP_LOGI("vivo_mount", "%s", message);
     if (status_) status_->publish_state(message);

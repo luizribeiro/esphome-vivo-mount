@@ -13,6 +13,11 @@ external_components:
 vivo_mount:
   learn_remote:
     name: Learn remote
+  forget_remote:
+    name: Forget remote
+    disabled_by_default: true
+  last_command:
+    name: Last command
   status:
     name: Mount status
   position_1:

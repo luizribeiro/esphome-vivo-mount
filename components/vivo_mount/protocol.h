@@ -35,6 +35,7 @@ class Learner {
 // Local learning is a receiver operation, never a radio command.
 enum class Key : uint8_t {
   LEARN_REMOTE = 0,
+  FORGET_REMOTE = 3,
   MEM1 = 1,  // Local gestures. Both reuse a preset command on the air.
   MEM2 = 2,
   POSITION_1 = 0xfe,
@@ -75,7 +76,7 @@ constexpr Gesture gesture(Key key, uint32_t ms = 0) {
   // MM070 saves after 2 s. Add 150 ms of margin to the preset hold.
   if (key == Key::MEM1) return {uint8_t(Key::POSITION_1), 2150000};
   if (key == Key::MEM2) return {uint8_t(Key::POSITION_2), 2150000};
-  if (key == Key::LEARN_REMOTE) return {0, 0};
+  if (key == Key::LEARN_REMOTE || key == Key::FORGET_REMOTE) return {0, 0};
   if (direction(key)) return {uint8_t(key), ms ? ms * 1000 : 240000};
   return {uint8_t(key), TAP_US[0] + TAP_US[1] + TAP_US[2]};
 }

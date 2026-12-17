@@ -27,7 +27,9 @@ INPUTS = {"miso_pin": 3, "busy_pin": 36, "dio1_pin": 9}
 RADIO_PINS = (*OUTPUTS, *INPUTS)
 
 
-def distinct_pins(config):
+def validate_config(config):
+    if "forget_remote" in config and "learn_remote" not in config:
+        raise cv.Invalid("forget_remote requires learn_remote")
     if len({config[k] for k in RADIO_PINS}) != len(RADIO_PINS):
         raise cv.Invalid("Each SX1280 signal requires its own GPIO")
     return config
@@ -46,13 +48,15 @@ CONFIG_SCHEMA = cv.All(
                 for k, v in INPUTS.items()
             },
             cv.Optional("remote_id"): cv.hex_int_range(min=0, max=0xFFFFFF),
+            cv.Optional("forget_remote"): button.button_schema(Control),
+            cv.Optional("last_command"): text_sensor.text_sensor_schema(),
             cv.Optional("learn_remote"): button.button_schema(Control),
             **{cv.Optional(key): button.button_schema(Control) for key in BUTTONS},
             **{cv.Optional(key): DIRECTION_BUTTON for key in DIRECTIONS},
             cv.Optional("status"): text_sensor.text_sensor_schema(),
         }
     ).extend(cv.COMPONENT_SCHEMA),
-    distinct_pins,
+    validate_config,
     cv.has_exactly_one_key("learn_remote", "remote_id"),
     esp32.only_on_variant(supported=[esp32.VARIANT_ESP32S3]),
 )
@@ -68,7 +72,13 @@ async def to_code(config):
         cg.add(
             var.set_status_sensor(await text_sensor.new_text_sensor(config["status"]))
         )
-    for key in ("learn_remote", *BUTTONS, *DIRECTIONS):
+    if "last_command" in config:
+        cg.add(
+            var.set_last_command(
+                await text_sensor.new_text_sensor(config["last_command"])
+            )
+        )
+    for key in ("learn_remote", "forget_remote", *BUTTONS, *DIRECTIONS):
         if key in config:
             await button.new_button(
                 config[key],
