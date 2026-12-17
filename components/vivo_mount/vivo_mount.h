@@ -26,15 +26,15 @@ class Mount : public Component {
     }
     report(remote_id_ == UINT32_MAX ? "No remote" : "Ready");
   }
-  void press(unsigned index) {
-    if (!task_ || stopping_ || index > 2 || busy_) return;
-    if (index != 2 && remote_id_ == UINT32_MAX) {
+  void press(Key key) {
+    if (!task_ || stopping_ || busy_) return;
+    if (key != Key::LEARN_REMOTE && remote_id_ == UINT32_MAX) {
       report("Learn a remote first");
       return;
     }
     busy_ = true;
-    xTaskNotify(task_, index + 1, eSetValueWithOverwrite);
-    if (index == 2) report("Listening");
+    xTaskNotify(task_, static_cast<uint32_t>(key), eSetValueWithOverwrite);
+    if (key == Key::LEARN_REMOTE) report("Listening");
   }
   void on_shutdown() override { stopping_ = true; }
   void loop() override {
@@ -78,9 +78,12 @@ class Mount : public Component {
     for (;;) {
       uint32_t request = 0;
       xTaskNotifyWait(0, UINT32_MAX, &request, portMAX_DELAY);
-      const auto result = request == 3                   ? self.learn(radio)
-                          : self.tap(radio, request - 1) ? Result::SENT
-                                                         : Result::ERROR;
+      const auto key = static_cast<Key>(request);
+      Result result;
+      if (key == Key::LEARN_REMOTE)
+        result = self.learn(radio);
+      else
+        result = self.send_key(radio, key) ? Result::SENT : Result::ERROR;
       radio.stop();
       self.result_ = result;
     }
@@ -104,10 +107,10 @@ class Mount : public Component {
     return Result::TIMEOUT;
   }
 
-  bool tap(Radio& radio, unsigned preset) {
+  bool send_key(Radio& radio, Key key) {
     if (radio.begin() != Error::None) return false;
     uint32_t deadline = io_.now();
-    for (unsigned i = 0; i < FRAMES; ++i) {
+    for (unsigned i = 0; i < press_frames(key) + RELEASE_FRAMES; ++i) {
       int32_t remaining;
       while ((remaining = int32_t(deadline - io_.now())) > 0) {
         if (remaining > int32_t(1000000 / configTICK_RATE_HZ + 500))
@@ -116,8 +119,8 @@ class Mount : public Component {
           io_.wait(15);
       }
       if (stopping_ || remaining < -1500) return false;
-      if (radio.transmit(encode(remote_id_, command_for(preset, i))) != Error::None) return false;
-      deadline += spacing_us(i);
+      if (radio.transmit(encode(remote_id_, command_for(key, i))) != Error::None) return false;
+      deadline += spacing_us(key, i);
     }
     return true;
   }
@@ -125,11 +128,11 @@ class Mount : public Component {
 
 class Control : public button::Button {
  public:
-  Control(Mount* mount, unsigned preset) : mount_(mount), preset_(preset) {}
+  Control(Mount* mount, Key key) : mount_(mount), key_(key) {}
 
  protected:
-  void press_action() override { mount_->press(preset_); }
+  void press_action() override { mount_->press(key_); }
   Mount* mount_;
-  unsigned preset_;
+  Key key_;
 };
 }  // namespace esphome::vivo_mount

@@ -19,3 +19,9 @@ vivo_mount:
     name: Position 1
   position_2:
     name: Position 2
+  up:
+    name: Move up
+  down:
+    name: Move down
+  ok:
+    name: Retract

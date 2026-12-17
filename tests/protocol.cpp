@@ -2,17 +2,17 @@
 using namespace esphome::vivo_mount;
 
 // Synthetic input. No captured IDs or hardware required.
-constexpr auto p = encode(0x010203, command_for(0, 0));
+constexpr auto p = encode(0x010203, command_for(Key::POSITION_1, 0));
 static_assert(p.header == 0xa5 && p.high == 1 && p.middle == 2 && p.low == 3);
 static_assert(p.command == 0xfe && p.checksum == 0xa9);
-static_assert(encode(0x010203, command_for(1, 2)).checksum == 0x92);
+static_assert(encode(0x010203, command_for(Key::POSITION_2, 2)).checksum == 0x92);
 static_assert(encode(0xffffff, 0xff).checksum == 0xa1);
 constexpr bool cadence() {
   unsigned elapsed = 0;
-  for (unsigned i = 0; i < FRAMES; ++i) {
-    if (command_for(0, i) != (i < 3 ? 0xfe : 0xff)) return false;
-    if (command_for(1, i) != (i < 3 ? 0xe7 : 0xff)) return false;
-    if (i + 1 < FRAMES) elapsed += spacing_us(i);
+  for (unsigned i = 0; i < 14; ++i) {
+    if (command_for(Key::POSITION_1, i) != (i < 3 ? 0xfe : 0xff)) return false;
+    if (command_for(Key::POSITION_2, i) != (i < 3 ? 0xe7 : 0xff)) return false;
+    if (i + 1 < 14) elapsed += spacing_us(Key::POSITION_1, i);
   }
   return elapsed == 118686;
 }
@@ -35,3 +35,12 @@ constexpr bool test_learning() {
   return !l.observe(first, UINT32_MAX - 10000) && l.observe(first, 15000);
 }
 static_assert(test_learning());
+
+static_assert(press_frames(Key::LEARN_REMOTE) == 0);
+static_assert(RELEASE_FRAMES == 11);
+static_assert(command_for(Key::UP, 7) == 0xfb && command_for(Key::UP, 8) == 0xff);
+static_assert(command_for(Key::DOWN, 0) == 0xfd);
+static_assert(command_for(Key::LEFT, 0) == 0xfc);
+static_assert(command_for(Key::RIGHT, 0) == 0xf3);
+static_assert(command_for(Key::OK, 2) == 0xf9 && command_for(Key::OK, 3) == 0xff);
+static_assert(command_for(Key::SET, 0) == 0x7f);

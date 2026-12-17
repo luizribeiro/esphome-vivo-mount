@@ -32,14 +32,40 @@ class Learner {
   uint32_t candidate_ = UINT32_MAX, last_ = 0;
 };
 
-// Three press frames and eleven release frames. Deadlines are relative to
-// the previous frame start, including the transition to release.
-constexpr unsigned FRAMES = 14;
-constexpr uint8_t command_for(unsigned preset, unsigned frame) {
-  return frame >= 3 ? 0xff : (preset == 0 ? 0xfe : 0xe7);
+// Local learning is a receiver operation, never a radio command.
+enum class Key : uint8_t {
+  LEARN_REMOTE = 0,
+  POSITION_1 = 0xfe,
+  POSITION_2 = 0xe7,
+  UP = 0xfb,
+  DOWN = 0xfd,
+  LEFT = 0xfc,
+  RIGHT = 0xf3,
+  OK = 0xf9,
+  SET = 0x7f
+};
+
+constexpr unsigned press_frames(Key key) {
+  switch (key) {
+    case Key::LEARN_REMOTE:
+      return 0;
+    case Key::UP:
+    case Key::DOWN:
+    case Key::LEFT:
+    case Key::RIGHT:
+      return 8;  // One bounded nudge, about 240 ms.
+    default:
+      return 3;
+  }
 }
-constexpr uint32_t spacing_us(unsigned frame) {
-  constexpr uint32_t press[] = {30041, 20690, 22025};
-  return frame < 3 ? press[frame] : 4593;
+constexpr unsigned RELEASE_FRAMES = 11;
+constexpr uint8_t command_for(Key key, unsigned frame) {
+  return frame < press_frames(key) ? static_cast<uint8_t>(key) : 0xff;
+}
+constexpr uint32_t spacing_us(Key key, unsigned frame) {
+  constexpr uint32_t press[] = {30041, 20690, 22025, 30040, 39391, 28705, 32711,
+                                39391, 23361, 32711, 22026, 24697, 32711, 30041,
+                                20690, 34048, 35383, 35384, 35383, 34047};
+  return frame < press_frames(key) ? press[frame % 20] : 4593;
 }
 }  // namespace esphome::vivo_mount

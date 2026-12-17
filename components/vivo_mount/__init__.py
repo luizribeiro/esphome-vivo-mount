@@ -8,15 +8,15 @@ AUTO_LOAD = ["button", "text_sensor"]
 ns = cg.esphome_ns.namespace("vivo_mount")
 Mount = ns.class_("Mount", cg.Component)
 Control = ns.class_("Control", button.Button)
-BUTTONS = ("position_1", "position_2", "learn_remote")
+Key = ns.enum("Key", is_class=True)
+BUTTONS = ("position_1", "position_2", "up", "down", "left", "right", "ok", "set")
 
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(Mount),
             cv.Required("learn_remote"): button.button_schema(Control),
-            cv.Optional("position_1"): button.button_schema(Control),
-            cv.Optional("position_2"): button.button_schema(Control),
+            **{cv.Optional(key): button.button_schema(Control) for key in BUTTONS},
             cv.Optional("status"): text_sensor.text_sensor_schema(),
         }
     ).extend(cv.COMPONENT_SCHEMA),
@@ -31,6 +31,6 @@ async def to_code(config):
         cg.add(
             var.set_status_sensor(await text_sensor.new_text_sensor(config["status"]))
         )
-    for index, key in enumerate(BUTTONS):
+    for key in ("learn_remote", *BUTTONS):
         if key in config:
-            await button.new_button(config[key], var, index)
+            await button.new_button(config[key], var, getattr(Key, key.upper()))

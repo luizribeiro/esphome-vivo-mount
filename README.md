@@ -1,11 +1,11 @@
 # ESPHome for VIVO TV mounts
 
-Recall the two saved positions of a VIVO MOUNT-E-MM070 from Home Assistant. The board learns your handheld remote’s ID over the air and remembers it across reboots. No remote ID goes in YAML.
+Move a VIVO MOUNT-E-MM070, retract it, or recall either saved position from Home Assistant. The board learns your handheld remote’s ID over the air and remembers it across reboots. No remote ID goes in YAML.
 
 **Hardware** · [LILYGO T3-S3](https://wiki.lilygo.cc/products/t3-series/t3-s3/) with the SX1280 radio **without PA**, USB-C power, and a compatible remote with a SET button.
 
 > [!IMPORTANT]
-> Experimental. Remote learning is awaiting hardware verification. The transmit profile overlaps a [US restricted band](https://www.law.cornell.edu/cfr/text/47/15.205). Keep transmission tests in an authorized, shielded setup. For receive-only testing over USB, use [learn.yaml](learn.yaml) and tap BOOT after startup to start listening.
+> Experimental. Learning and power-cycle persistence have been tested on a T3-S3. The two presets worked with the standalone prototype. ESPHome movement controls still need hardware testing. The transmit profile overlaps a [US restricted band](https://www.law.cornell.edu/cfr/text/47/15.205). Keep transmission tests in an authorized, shielded setup. For receive-only testing over USB, use [learn.yaml](learn.yaml) and tap BOOT after startup to start listening.
 
 ## Installation
 
@@ -42,10 +42,20 @@ For a local checkout, [example.yaml](example.yaml) loads the component from disk
 
 Repeat to replace the saved remote. A timeout keeps the previous ID. Learning changes only the ESP32’s local settings.
 
-## Recall a position
+## Controls
 
-Press **Position 1** or **Position 2** to recall a preset saved on the mount. Keep the travel path clear. **Sent** confirms radio transmission. The mount provides no position feedback.
+Only `learn_remote` is required. Give a button an `id` to use it with ESPHome’s `button.press` action. See [the MM070 instructions](https://m.media-amazon.com/images/I/818n%2BaAj2yL.pdf#page=3) for the mount’s behavior.
 
-You can omit either preset, both presets, or the status sensor. Only `learn_remote` is required.
+| YAML key | Action |
+| --- | --- |
+| `position_1`, `position_2` | Recall a saved position. |
+| `up`, `down` | Send a single directional press of about 240 ms. |
+| `left`, `right` | Send a lateral nudge. The MM070 manual only lists vertical movement. |
+| `ok` | Tap OK to retract. Long-press reset is excluded. |
+| `set` | Transmit the handheld’s SET command. Omit unless deliberately pairing a receiver. |
+| `learn_remote` | Listen for SET from the handheld and save its ID locally. |
+| `status` | Report learning, radio errors and transmission status as a text sensor. |
+
+Keep the travel path clear. **Sent** confirms radio transmission. The mount provides no position feedback. Button presses are ignored while the radio is busy.
 
 [MIT license](LICENSE)
